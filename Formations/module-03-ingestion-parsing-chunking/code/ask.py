@@ -1,0 +1,92 @@
+"""Phase de REQUÊTE (en ligne) : question -> recherche dans Qdrant -> prompt -> Claude.
+
+    uv run python code/ask.py --passages "Combien de clés faut-il pour desceller Vault ?"
+"""
+
+import argparse
+import os
+
+import anthropic
+
+from commun import ALIAS, embed_query, qdrant
+
+MODEL = os.getenv("LLM_MODEL", "claude-opus-5-5")
+# Le seuil dépend du modèle d'embedding (chaque modèle a sa propre échelle de scores) :
+# 0.82 pour multilingual-e5-large, 0.35 pour MiniLM. À recalibrer si le modèle change.
+MIN_SCORE = float(os.getenv("MIN_SCORE", "0.82"))
+SYSTEM = (
+    "Tu es l'assistant d'astreinte de la Banque Horizon. "
+    "Réponds uniquement à partir du contexte. Si l'information est absente, dis-le. "
+    "Cite les sources [n] après chaque affirmation. Reprends les commandes et seuils "
+    "exactement comme dans le contexte."
+)
+
+
+def search(question: str, k: int) -> list:
+    """Vectorise la question avec le MÊME modèle que l'ingestion, puis interroge l'alias."""
+    vector = embed_query(question)
+    return qdrant().query_points(ALIAS, query=vector, limit=k, with_payload=True).points
+
+
+def build_prompt(question: str, hits: list) -> str:
+    context = "\n\n".join(
+        f"[{i}] (source : {h.payload['source']})\n{h.payload['text']}"
+        for i, h in enumerate(hits, 1)
+    )
+    return f"Contexte :\n{context}\n\nQuestion : {question}"
+
+
+def generate(system: str, prompt: str) -> str:
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        raise SystemExit("ANTHROPIC_API_KEY absente : la renseigner dans IA_projects/.env "
+                         "(ou utiliser --recherche-seule)")
+    response = anthropic.Anthropic().beta.messages.create(
+        model=MODEL,
+        max_tokens=4000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",                  # repli serveur si le filtre de sécurité refuse
+        output_config={"effort": "low"},      # question factuelle : peu de réflexion suffit
+        system=system,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    if response.stop_reason == "refusal":
+        return "(requête déclinée par le modèle)"
+    return "".join(b.text for b in response.content if b.type == "text").strip()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="RAG d'astreinte, index Qdrant (module 2)")
+    parser.add_argument("question")
+    parser.add_argument("-k", type=int, default=3, help="nombre de passages (défaut : 3)")
+    parser.add_argument("--passages", action="store_true", help="afficher les passages retrouvés")
+    parser.add_argument("--prompt", action="store_true", help="afficher le prompt sans appeler Claude")
+    parser.add_argument("--sans-rag", action="store_true", help="interroger le modèle seul")
+    parser.add_argument("--recherche-seule", action="store_true", help="ne pas appeler Claude")
+    args = parser.parse_args()
+
+    if args.sans_rag:
+        print(generate("Tu es l'assistant d'astreinte de la Banque Horizon.", args.question))
+        return
+
+    hits = search(args.question, args.k)
+
+    if args.prompt:
+        print(SYSTEM, "\n\n", build_prompt(args.question, hits))
+        return
+
+    if args.passages or args.recherche_seule:
+        print("Passages retrouvés :")
+        for i, h in enumerate(hits, 1):
+            print(f"  [{i}] {h.score:.2f}  {h.payload['source']} — {h.payload['section']}")
+        print()
+
+    if not hits or hits[0].score < MIN_SCORE:
+        print("Je n'ai pas cette information dans les runbooks.")
+        return
+
+    if not args.recherche_seule:
+        print(generate(SYSTEM, build_prompt(args.question, hits)))
+
+
+if __name__ == "__main__":
+    main()
