@@ -1,0 +1,37 @@
+# Module 2 : le prototype + une base vectorielle Qdrant (l'index devient persistant).
+#
+#   docker compose up -d qdrant          # démarrer Qdrant (tableau de bord : http://localhost:6333/dashboard)
+#   docker compose build                 # construire l'image du module
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    ports:
+      - "6333:6333"               # API REST + tableau de bord
+    volumes:
+      - qdrant-data:/qdrant/storage   # l'index est conservé entre deux lancements
+
+  rag:
+    build:
+      context: .
+      args:
+        UID: ${UID:-1000}
+        VERSION: ${TAG:-1.0.0}
+        EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-large}
+    image: ia-projects/module-02:${TAG:-1.0.0}
+    env_file:
+      - path: ../../.env
+        required: false
+    environment:
+      QDRANT_URL: http://qdrant:6333  # « qdrant » = nom du service, résolu par le réseau Docker
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-large}   # même valeur au build et à l'exécution
+      MIN_SCORE: ${MIN_SCORE:-0.82}
+      # Le modèle est embarqué dans l'image : sans cette variable, fastembed interroge le
+      # Hub Hugging Face à chaque chargement (lent, voire bloquant). Mettre 0 pour
+      # télécharger un autre modèle à l'exécution (exercice 3.3).
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-1}
+    depends_on:
+      - qdrant
+    volumes:
+      - ./code:/module/code
+volumes:
+  qdrant-data:
