@@ -42,7 +42,7 @@ modèle : on ne la choisit pas, on choisit le modèle.
 - **Coût** : e5-large pèse environ 2,2 Go et vectorise plus lentement que MiniLM
   (≈ 220 Mo). Mesuré sur un portable (4 cœurs alloués à Docker) : environ
   30 s pour charger e5-large, et **2 276 s (38 min)** pour vectoriser les 300 sections
-  (lots non triés par longueur), contre **47 s** pour MiniLM (lots triés, exercice 3.3).
+  (lots non triés par longueur) ; **1 106 s** une fois les lots triés par longueur (module 3), et **47 s** pour MiniLM (exercice 3.3).
 
 Le seul juge est la mesure **sur ses propres données** : un classement public (MTEB) dit
 quels modèles essayer, pas lequel garder. C'est le rôle du golden set du Lab 1.

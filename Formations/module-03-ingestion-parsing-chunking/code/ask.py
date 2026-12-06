@@ -7,6 +7,7 @@ import argparse
 import os
 
 import anthropic
+from qdrant_client import models
 
 from commun import ALIAS, embed_query, qdrant
 
@@ -22,10 +23,33 @@ SYSTEM = (
 )
 
 
-def search(question: str, k: int) -> list:
-    """Vectorise la question avec le MÊME modèle que l'ingestion, puis interroge l'alias."""
+def search(question: str, k: int, service: str | None = None) -> list:
+    """Vectorise la question avec le MÊME modèle que l'ingestion, puis interroge l'alias.
+    Avec service, seuls les passages de ce service sont candidats (filtre appliqué
+    PENDANT la recherche : on obtient bien k passages du service)."""
     vector = embed_query(question)
-    return qdrant().query_points(ALIAS, query=vector, limit=k, with_payload=True).points
+    query_filter = None
+    if service:
+        query_filter = models.Filter(must=[
+            models.FieldCondition(key="service", match=models.MatchValue(value=service))
+        ])
+    return qdrant().query_points(ALIAS, query=vector, limit=k, with_payload=True,
+                                 query_filter=query_filter).points
+
+
+def expand_to_parents(hits: list, max_docs: int = 2) -> list:
+    """Parent-document : remplace les passages trouvés par TOUTES les sections de leurs
+    runbooks (au plus max_docs, par ordre de meilleur score), dans l'ordre du document.
+    La recherche reste précise, le contexte devient complet."""
+    doc_ids = list(dict.fromkeys(h.payload["doc_id"] for h in hits))[:max_docs]
+    parents = []
+    for doc_id in doc_ids:
+        records, _ = qdrant().scroll(
+            ALIAS, limit=100, with_payload=True, with_vectors=False,
+            scroll_filter=models.Filter(must=[models.FieldCondition(
+                key="doc_id", match=models.MatchValue(value=doc_id))]))
+        parents += sorted(records, key=lambda r: r.payload.get("position", 0))
+    return parents
 
 
 def build_prompt(question: str, hits: list) -> str:
@@ -62,13 +86,16 @@ def main() -> None:
     parser.add_argument("--prompt", action="store_true", help="afficher le prompt sans appeler Claude")
     parser.add_argument("--sans-rag", action="store_true", help="interroger le modèle seul")
     parser.add_argument("--recherche-seule", action="store_true", help="ne pas appeler Claude")
+    parser.add_argument("--service", help="limiter la recherche à un service (ex. svc-sepa)")
+    parser.add_argument("--parent", action="store_true",
+                        help="donner au modèle les runbooks entiers des passages trouvés")
     args = parser.parse_args()
 
     if args.sans_rag:
         print(generate("Tu es l'assistant d'astreinte de la Banque Horizon.", args.question))
         return
 
-    hits = search(args.question, args.k)
+    hits = search(args.question, args.k, args.service)
 
     if args.prompt:
         print(SYSTEM, "\n\n", build_prompt(args.question, hits))
@@ -83,6 +110,11 @@ def main() -> None:
     if not hits or hits[0].score < MIN_SCORE:
         print("Je n'ai pas cette information dans les runbooks.")
         return
+
+    if args.parent:
+        hits = expand_to_parents(hits)
+        print(f"Contexte élargi : {len(hits)} sections de "
+              f"{len({h.payload['doc_id'] for h in hits})} runbook(s)\n")
 
     if not args.recherche_seule:
         print(generate(SYSTEM, build_prompt(args.question, hits)))

@@ -14,3 +14,6 @@ __pycache__/
 .qdrant/
 .cache/
 reports/
+
+# État local du CDC simulé (module 3) : régénéré par code/cdc.py
+Formations/**/code/state/

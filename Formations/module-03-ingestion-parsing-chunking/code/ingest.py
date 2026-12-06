@@ -1,82 +1,183 @@
-"""Phase d'INGESTION (hors ligne) : runbooks -> embeddings -> collection Qdrant -> alias.
+"""Phase d'INGESTION INCRÉMENTALE : seuls les runbooks ajoutés, modifiés ou supprimés
+sont traités ; relancer le script sans changement ne recalcule rien.
 
-    uv run python code/ingest.py              # ajoute / remplace les passages
+    uv run python code/ingest.py              # synchronise l'index avec code/docs/
     uv run python code/ingest.py --recreate   # repart d'une collection vide
 """
 
 import argparse
+import hashlib
+import json
+import re
 import time
+from collections import defaultdict
 
 from qdrant_client import models
 
-from commun import (ALIAS, EMBEDDING_MODEL, collection_name, embed_passages, embedder,
-                    load_passages, point_id, qdrant)
+from commun import (ALIAS, EMBEDDING_MODEL, collection_name, embed_passages, load_passages,
+                    point_id, qdrant)
+from pii import mask_pii
+
+# À changer dès que le découpage change : tous les hash changent, tout est réindexé.
+CHUNKER_VERSION = "sections-h2-v1"
+# Ce pipeline ne gère que ses propres points (d'autres sources écrivent dans la collection).
+SOURCE_SYSTEM = "runbooks"
+def doc_id_of(p) -> str:
+    return p.metadata.get("id", p.source.removesuffix(".md"))
+
+
+def content_hash(passages) -> str:
+    """Empreinte d'un document : son texte découpé, ses métadonnées et la version du
+    découpage. Un seul caractère modifié change le hash."""
+    h = hashlib.sha256(CHUNKER_VERSION.encode())
+    h.update(json.dumps(passages[0].metadata, sort_keys=True, default=str).encode())
+    for p in passages:
+        h.update(p.text.encode())
+    return h.hexdigest()
+
+
+def normalized_hash(passages) -> str:
+    """Empreinte du texte seul, normalisé (casse, espaces) : deux documents de même
+    contenu ont la même, quels que soient leur nom et leur en-tête."""
+    text = " ".join(p.text for p in passages).lower()
+    return hashlib.sha256(re.sub(r"\s+", " ", text).strip().encode()).hexdigest()
+
+
+def indexed_state(client, collection) -> dict[str, dict]:
+    """Ce que ce pipeline a déjà écrit dans l'index : doc_id -> {hash, ids des points}.
+    Seuls les points de SOURCE_SYSTEM sont lus : les tickets du CDC ne sont pas à nous."""
+    state: dict[str, dict] = {}
+    if not client.collection_exists(collection):
+        return state
+    mine = models.Filter(must=[models.FieldCondition(
+        key="source_system", match=models.MatchValue(value=SOURCE_SYSTEM))])
+    offset = None
+    while True:
+        points, offset = client.scroll(collection, scroll_filter=mine, limit=256, offset=offset,
+                                       with_payload=["doc_id", "content_hash"],
+                                       with_vectors=False)
+        for pt in points:
+            entry = state.setdefault(pt.payload["doc_id"],
+                                     {"hash": pt.payload.get("content_hash"), "ids": set()})
+            entry["ids"].add(str(pt.id))
+        if offset is None:
+            return state
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Ingestion des runbooks dans Qdrant")
+    parser = argparse.ArgumentParser(description="Ingestion incrémentale des runbooks")
     parser.add_argument("--recreate", action="store_true",
-                        help="supprimer la collection avant de la reconstruire "
-                             "(élimine les passages de documents supprimés ou renommés)")
+                        help="supprimer la collection avant de la reconstruire")
     args = parser.parse_args()
 
     client = qdrant()
     collection = collection_name()
-    passages = load_passages()
-    print(f"{len(passages)} passages lus dans {len({p.source for p in passages})} runbooks")
-
     if args.recreate and client.collection_exists(collection):
         client.delete_collection(collection)
         print(f"Collection supprimée : {collection}")
 
-    # 1. Vectoriser tous les passages (e5-large sur CPU : compter quelques minutes)
-    print(f"Chargement du modèle {EMBEDDING_MODEL}…", flush=True)
-    t0 = time.perf_counter()
-    embedder()
-    print(f"Modèle chargé en {time.perf_counter() - t0:.0f} s ; vectorisation…", flush=True)
-    t0 = time.perf_counter()
-    vectors = embed_passages([p.text for p in passages])
-    dim = len(vectors[0])
-    print(f"{len(vectors)} vecteurs calculés en {time.perf_counter() - t0:.0f} s")
+    # 1. Les documents sources, regroupés par runbook
+    docs = defaultdict(list)
+    for p in load_passages():
+        docs[doc_id_of(p)].append(p)
 
-    # 2. Créer la collection si elle n'existe pas encore
-    if not client.collection_exists(collection):
-        client.create_collection(
-            collection,
-            vectors_config=models.VectorParams(size=dim, distance=models.Distance.COSINE),
-        )
-        print(f"Collection créée : {collection} ({dim} dimensions, cosinus)")
+    # 2. Ce que contient l'index
+    state = indexed_state(client, collection)
 
-    # 3. Écrire les points : id déterministe + vecteur + payload (métadonnées)
-    points = [
-        models.PointStruct(
-            id=point_id(p),
-            vector=vec,
-            payload={
-                "source": p.source,
-                "section": p.section,
-                "text": p.text,
-                # Métadonnées de gouvernance, venues de l'en-tête YAML (filtrage : module 8)
-                "doc_id": p.metadata.get("id", p.source.removesuffix(".md")),
-                "service": p.metadata.get("service"),
-                "classification": p.metadata.get("classification", "interne"),
-                "allowed_groups": p.metadata.get("allowed_groups", []),
-            },
-        )
-        for p, vec in zip(passages, vectors, strict=True)
-    ]
-    client.upsert(collection, points=points, wait=True)
-    total = client.count(collection).count
-    print(f"{len(points)} passages écrits ; la collection en contient {total}")
+    # 3. Comparer : à écrire (ajouté ou modifié), inchangé, doublon
+    to_write, unchanged, duplicates, seen_texts = {}, [], {}, {}
+    for doc_id, passages in docs.items():
+        norm = normalized_hash(passages)
+        if norm in seen_texts:
+            duplicates[doc_id] = seen_texts[norm]
+            continue
+        seen_texts[norm] = doc_id
+        h = content_hash(passages)
+        if state.get(doc_id, {}).get("hash") == h:
+            unchanged.append(doc_id)
+        else:
+            to_write[doc_id] = (h, passages)
+    removed = [d for d in state if d not in docs or d in duplicates]
 
-    # 4. Faire pointer l'alias sur cette collection, en une seule opération atomique
-    ops = []
-    if ALIAS in {a.alias_name for a in client.get_aliases().aliases}:
-        ops.append(models.DeleteAliasOperation(delete_alias=models.DeleteAlias(alias_name=ALIAS)))
-    ops.append(models.CreateAliasOperation(
-        create_alias=models.CreateAlias(collection_name=collection, alias_name=ALIAS)))
-    client.update_collection_aliases(change_aliases_operations=ops)
-    print(f"Alias « {ALIAS} » -> {collection}")
+    # 4. Masquer les données personnelles, puis vectoriser seulement ce qui change
+    #    (si rien ne change, le modèle n'est même pas chargé)
+    batch, pii_total = [], defaultdict(int)
+    for doc_id, (h, passages) in to_write.items():
+        for position, p in enumerate(passages):
+            text, counts = mask_pii(p.text)
+            for label, n in counts.items():
+                pii_total[label] += n
+            batch.append((doc_id, h, position, p, text))
+
+    stale_ids = set()
+    if batch:
+        t0 = time.perf_counter()
+        print(f"Vectorisation de {len(batch)} passages ({EMBEDDING_MODEL})…", flush=True)
+        vectors = embed_passages([text for *_, text in batch])
+        print(f"… en {time.perf_counter() - t0:.0f} s")
+        if not client.collection_exists(collection):
+            client.create_collection(collection, vectors_config=models.VectorParams(
+                size=len(vectors[0]), distance=models.Distance.COSINE))
+            print(f"Collection créée : {collection} ({len(vectors[0])} dimensions)")
+        points = [
+            models.PointStruct(
+                id=point_id(p),
+                vector=vec,
+                payload={
+                    "source": p.source,
+                    "section": p.section,
+                    "text": text,
+                    "position": position,          # ordre des sections (parent-document)
+                    "doc_id": doc_id,
+                    "source_system": SOURCE_SYSTEM,
+                    "service": p.metadata.get("service"),
+                    "classification": p.metadata.get("classification", "interne"),
+                    "allowed_groups": p.metadata.get("allowed_groups", []),
+                    # Traçabilité : avec quoi ce point a été calculé
+                    "content_hash": h,
+                    "chunker_version": CHUNKER_VERSION,
+                    "embedding_model": EMBEDDING_MODEL,
+                },
+            )
+            for (doc_id, h, position, p, text), vec in zip(batch, vectors, strict=True)
+        ]
+        client.upsert(collection, points=points, wait=True)
+        # Un document modifié peut avoir perdu des sections : supprimer celles qui restent
+        written = {str(pt.id) for pt in points}
+        for doc_id in to_write:
+            stale_ids |= state.get(doc_id, {}).get("ids", set()) - written
+
+    # 5. Supprimer les documents retirés (et les doublons) et les sections disparues
+    for doc_id in removed:
+        stale_ids |= state[doc_id]["ids"]
+    if stale_ids:
+        client.delete(collection, points_selector=models.PointIdsList(points=list(stale_ids)),
+                      wait=True)
+
+    added = [d for d in to_write if d not in state]
+    print(f"ajoutés {len(added)} · modifiés {len(to_write) - len(added)} · "
+          f"inchangés {len(unchanged)} · supprimés {len(removed)} · "
+          f"doublons ignorés {len(duplicates)} · points écrits {len(batch)} · "
+          f"points retirés {len(stale_ids)}")
+    for dup, original in duplicates.items():
+        print(f"  doublon : {dup} a le même contenu que {original}")
+    if pii_total:
+        print("  données personnelles masquées : "
+              + ", ".join(f"{n} {label}" for label, n in sorted(pii_total.items())))
+    if client.collection_exists(collection):
+        print(f"La collection contient {client.count(collection).count} points")
+
+        # 6. Alias : ne basculer que s'il ne pointe pas déjà sur cette collection
+        aliases = {a.alias_name: a.collection_name for a in client.get_aliases().aliases}
+        if aliases.get(ALIAS) != collection:
+            ops = []
+            if ALIAS in aliases:
+                ops.append(models.DeleteAliasOperation(
+                    delete_alias=models.DeleteAlias(alias_name=ALIAS)))
+            ops.append(models.CreateAliasOperation(create_alias=models.CreateAlias(
+                collection_name=collection, alias_name=ALIAS)))
+            client.update_collection_aliases(change_aliases_operations=ops)
+            print(f"Alias « {ALIAS} » -> {collection}")
 
 
 if __name__ == "__main__":
