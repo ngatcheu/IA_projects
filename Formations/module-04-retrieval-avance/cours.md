@@ -2,6 +2,15 @@
 
 Durée : 3 h · Livrable : recherche hybride + reranker ([code/](code/)) · Pratique : Lab 3
 
+## Objectifs de la leçon
+
+À la fin de cette leçon, vous saurez :
+
+- expliquer pourquoi la recherche dense seule rate les identifiants exacts ;
+- combiner recherche dense et BM25, et fusionner leurs classements par RRF ;
+- relire les candidats avec un reranker (cross-encoder) et en mesurer le coût ;
+- comparer des variantes de recherche sur un golden set (recall@k) et changer de schéma sans tout recalculer.
+
 Le gain de qualité le plus important d'un RAG se trouve souvent ici. Les modules 2 et 3
 ont montré deux limites de la recherche dense seule :
 

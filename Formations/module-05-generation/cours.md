@@ -2,6 +2,15 @@
 
 Durée : 1,5 h · Livrable : prompt ancré avec citations ([code/](code/)) · Pratique : préparation du Lab 4
 
+## Objectifs de la leçon
+
+À la fin de cette leçon, vous saurez :
+
+- écrire un prompt ancré : rôle, règles numérotées, passages balisés, question en dernier ;
+- gérer le contexte : ordre des passages, quantité, historique de conversation ;
+- obtenir une sortie structurée et vérifier ses citations par le code ;
+- faire refuser proprement le système quand les passages ne répondent pas.
+
 La recherche du module 4 trouve les bons passages. Il reste à obtenir une réponse qui
 s'y tienne, qui montre ses preuves, et qui sache dire « je ne sais pas ». Pendant un
 incident, une commande inventée mais plausible est pire que pas de réponse.

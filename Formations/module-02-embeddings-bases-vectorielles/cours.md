@@ -2,6 +2,15 @@
 
 Durée : 2,5 h · Livrable : index interrogeable ([code/](code/)) · Pratique : Lab 1
 
+## Objectifs de la leçon
+
+À la fin de cette leçon, vous saurez :
+
+- expliquer ce qu'est un embedding et choisir une mesure de similarité ;
+- choisir un modèle d'embedding multilingue en le mesurant sur vos questions ;
+- expliquer la recherche approximative (HNSW, IVF, PQ) et dimensionner un index ;
+- choisir une base vectorielle (pgvector, Qdrant, Milvus, OpenSearch) et construire un index interrogeable.
+
 Au module 1, l'index était une matrice NumPy recalculée à chaque lancement, sur 5
 runbooks, avec un petit modèle d'embedding. Ce module garde la même logique RAG mais
 change les deux pièces qui décident de **ce qu'on retrouve** : le modèle d'embedding et

@@ -2,6 +2,15 @@
 
 Durée : 3 h · Livrable : [modèle de menaces + contrôles](modele-menaces.md) · Pratique : **Lab 5**
 
+## Objectifs de la leçon
+
+À la fin de cette leçon, vous saurez :
+
+- construire un modèle de menaces d'un RAG à partir de l'OWASP Top 10 for LLM Applications ;
+- appliquer les droits d'accès dans la requête vectorielle, à partir d'une identité vérifiée ;
+- expliquer et tester le filtre : refus par défaut, tous les chemins vers l'index, index de payload ;
+- empiler les défenses contre l'injection indirecte et traiter la sortie du modèle comme non fiable.
+
 Un RAG relie un modèle de langage à vos documents. Toute faiblesse de l'un expose l'autre.
 Ce module répond à deux questions, mesurées sans appel payant :
 

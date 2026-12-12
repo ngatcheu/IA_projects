@@ -2,6 +2,15 @@
 
 Durée : 2,5 h · Livrable : pipeline d'ingestion incrémental ([code/](code/)) · Pratique : Lab 2
 
+## Objectifs de la leçon
+
+À la fin de cette leçon, vous saurez :
+
+- parser des documents (PDF, tableaux, HTML) en conservant leur structure ;
+- choisir une stratégie de découpage (taille fixe, structure, parent-document) ;
+- conserver les métadonnées utiles (source, section, droits, version) ;
+- construire une ingestion incrémentale : empreintes, CDC, déduplication, masquage des données personnelles.
+
 L'ingestion est l'étape qui pèse le plus sur la qualité finale. Un tableau mal extrait,
 un chunk coupé au milieu d'une procédure, un runbook retiré mais toujours indexé : aucun
 reranker ni aucun prompt ne rattrape ces erreurs plus loin.

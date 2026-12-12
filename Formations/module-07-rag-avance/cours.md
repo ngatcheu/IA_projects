@@ -2,6 +2,15 @@
 
 Durée : 2 h · Livrable : choix argumenté d'une variante (ADR) · Pratique : exercice
 
+## Objectifs de la leçon
+
+À la fin de cette leçon, vous saurez :
+
+- identifier, à partir d'une évaluation, le maillon qui échoue (recherche, contexte, génération) ;
+- situer les variantes avancées (contextual retrieval, GraphRAG, agentic RAG, Self-RAG / CRAG, multimodal, MCP) et le problème que chacune résout ;
+- comparer des variantes par une mesure gratuite avant de payer ;
+- choisir la correction la moins chère et la justifier dans un ADR.
+
 Contextual retrieval, GraphRAG, Agentic RAG, Self-RAG, CRAG… Chaque variante répond à
 une limite **précise** du RAG de base, et chacune a un prix : appels à l'ingestion,
 latence, variabilité, exploitation. On l'adopte quand la mesure du module 6 montre cette

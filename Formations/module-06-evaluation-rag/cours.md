@@ -2,6 +2,15 @@
 
 Durée : 2,5 h · Livrable : golden set + rapport de métriques ([code/](code/)) · Pratique : **Lab 4**
 
+## Objectifs de la leçon
+
+À la fin de cette leçon, vous saurez :
+
+- évaluer séparément la recherche (recall@k, MRR, nDCG) et la génération (réponses correctes, refus, fidélité) ;
+- construire, tester et versionner un golden set, questions sans réponse comprises ;
+- utiliser un LLM comme juge en connaissant ses biais, et l'étalonner ;
+- fixer des seuils bloquants et détecter les régressions en CI.
+
 Jusqu'ici, chaque module avait son petit banc d'essai : 10 questions au Lab 1, 34 au
 Lab 3, 10 au module 5. Chacun répondait à une question précise (« l'hybride bat-il le
 dense sur les identifiants ? »). Il manque une mesure **unique et stable** que l'on

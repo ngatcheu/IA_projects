@@ -2,6 +2,15 @@
 
 Durée : 2 h · Livrable : prototype RAG minimal ([code/](code/))
 
+## Objectifs de la leçon
+
+À la fin de cette leçon, vous saurez :
+
+- expliquer les limites d'un LLM seul que le RAG corrige (connaissances figées, données privées, hallucinations, sources) ;
+- distinguer la phase d'ingestion (hors ligne) de la phase de requête (en ligne) ;
+- choisir entre RAG, fine-tuning, long contexte et prompt engineering selon le besoin ;
+- faire tourner un prototype RAG minimal et lire chacune de ses étapes.
+
 Un RAG (*Retrieval-Augmented Generation*) donne à un LLM les passages utiles d'une base
 de connaissances **au moment de la question**, au lieu de compter sur sa mémoire.
 
