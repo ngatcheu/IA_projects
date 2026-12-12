@@ -15,12 +15,15 @@ import time
 from pathlib import Path
 
 import httpx
+from qdrant_client import QdrantClient
 
-from commun import ALIAS, QDRANT_URL, alias_actuel, basculer_alias, qdrant
+from commun import ALIAS, QDRANT_URL, alias_actuel, basculer_alias
 
 
 def exporter(fichier: Path) -> None:
-    client = qdrant()
+    # 5 s par défaut côté client : trop court pour create_snapshot(wait=True) sur une
+    # machine chargée (mesuré : timeout pendant que kind tournait à côté).
+    client = QdrantClient(url=QDRANT_URL, timeout=600)
     collection = alias_actuel(client)
     if not collection:
         sys.exit(f"Aucune collection derrière l'alias « {ALIAS} »")
@@ -46,7 +49,7 @@ def importer(fichier: Path, collection: str | None) -> None:
                        params={"priority": "snapshot", "wait": "true"},
                        files={"snapshot": (fichier.name, f)}, timeout=600)
     r.raise_for_status()
-    client = qdrant()
+    client = QdrantClient(url=QDRANT_URL, timeout=600)
     print(f"{fichier} -> {nom} ({client.count(nom).count} points, "
           f"{time.perf_counter() - t0:.1f} s) sur {QDRANT_URL}")
     if alias_actuel(client) != nom:

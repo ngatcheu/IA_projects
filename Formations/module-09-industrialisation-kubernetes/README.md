@@ -1,6 +1,6 @@
 # Module 9 — Industrialisation sur Kubernetes
 
-Partie A — RAG · jour 3 · 3 h · **statut : en cours**
+Partie A — RAG · jour 3 · 3 h · **statut : terminé**
 
 Cours : [cours.md](cours.md) · section « Module 9 » du [support de formation](../../fichier_formation.md).
 
@@ -72,9 +72,26 @@ l'index par snapshot.
 - [x] Retour arrière : 0,14 s (alias) ; l'API suit l'alias sans redémarrer
 - [x] Traces OpenTelemetry vérifiées (collecteur) : recherche 1,02 s, contexte 0,38 s, même trace
 - [x] Manifests validés (kubeconform, Kubernetes 1.33) : 16 objets + 2 Flux
-- [ ] Déploiement sur un cluster, depuis Git (Flux) ; retour arrière mesuré sur le cluster
+- [x] Déploiement sur kind depuis Git (Flux, commit `75ca9ba`) ; index amorcé par snapshot
+  (294 Mo, 326 points, import 95 s), sans revectoriser
+- [x] Sur le cluster : `/pret` à 503 tant que l'index est vide, 1/1 dès l'import
+- [x] Latence sur le cluster (20 questions) : p50 1,6 s · p95 2,3 s · 0 erreur ; eve : 403
+- [x] NetworkPolicy : Qdrant injoignable depuis un pod non autorisé (délai dépassé)
+- [x] Bascule par Job (4 min 38 s) : seuils tenus, 4 tickets CDC repris ; retour arrière
+  0,12 s (alias), 14,6 s commande comprise ; `/pret` sert la v1 sans redémarrage
+- [x] Mise à jour progressive (`rollout restart`) : nouveau pod prêt en 3 min 05 s avant
+  l'arrêt de l'ancien, sans coupure
 
 ## Notes et décisions
+
+- **Sonde de démarrage, overlay lab** : 120 × 5 s. Sur kind, avec un autre cluster à côté,
+  l'échauffement a pris 113 à 152 s (34 s en local) et un pod a été tué à 300 s pendant
+  l'import de l'image. Un délai se règle sur le pire cas mesuré, pas sur le cas moyen.
+- **Mesurer un nœud reposé** : juste après un redémarrage, p50 4,0 s · p95 11,7 s ; trois
+  minutes plus tard, p50 1,6 s · p95 2,3 s. Docker saturé (7,7 Go, deux clusters) faisait
+  même dépasser 300 s à une recherche.
+- **`snapshot.py`** : délai client porté à 600 s ; les 5 s par défaut ne suffisaient pas à
+  créer le snapshot sur une machine chargée.
 
 - **Index servi = alias** : l'API, l'ingestion et la bascule ne connaissent que `runbooks`.
   `RAG_INDEX` vise une collection candidate pour l'évaluer avant de la servir.

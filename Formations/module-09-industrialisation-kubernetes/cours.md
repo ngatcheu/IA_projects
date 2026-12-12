@@ -237,6 +237,35 @@ seule, capabilities retirées) : l'API et Qdrant démarrent. Qdrant a besoin de
 `/qdrant`. Les manifests sont validés par kubeconform contre les schémas de Kubernetes
 1.33 : 16 objets, plus 2 objets Flux.
 
+### 5.3 Mesuré sur un cluster kind
+
+Déploiement réel : un cluster kind sur un laptop (Docker, 4 CPU), Flux qui tire le commit
+depuis GitHub, l'image chargée sans registry.
+
+| Étape | Mesure |
+| --- | --- |
+| Index amorcé par snapshot | 294 Mo, 326 points, import en 95 s, sans revectoriser |
+| `/pret` avant l'import | 503 : le pod reste hors du Service, sans redémarrer |
+| `/pret` après l'import | 1/1 en quelques secondes |
+| Latence `/recherche`, 20 questions | p50 1,6 s · p95 2,3 s · 0 erreur (local : 1,4 s · 2,5 s) |
+| Pod non autorisé → Qdrant | délai dépassé : la NetworkPolicy tient |
+| Bascule par Job | 4 min 38 s, seuils tenus, 4 tickets CDC repris |
+| Retour arrière | 0,12 s pour l'alias, 14,6 s commande comprise ; l'API sert la v1 sans redémarrer |
+| Mise à jour progressive | nouveau pod prêt en 3 min 05 s, l'ancien arrêté ensuite : pas de coupure |
+
+Trois incidents réels, plus instructifs que les mesures :
+
+- **`ImagePullBackOff`** : l'image n'avait pas été chargée dans le nœud. Sans registry, le
+  kubelet cherche l'image sur Docker Hub, où elle n'existe pas. Qdrant démarrait, l'API non.
+- **Pod tué par la sonde de démarrage** (code 137, pas `OOMKilled`) : l'échauffement a
+  dépassé 300 s pendant que le nœud importait l'image de 4 Go. Les démarrages suivants ont
+  pris 113 à 152 s, contre 34 s en local. L'overlay lab accorde maintenant 10 min. Un délai
+  se règle sur le pire cas mesuré sur la machine cible.
+- **Nœud saturé** : deux clusters dans 7,7 Go de mémoire. Une recherche a pris 311 s, le
+  kube-apiserver et les contrôleurs Flux ont redémarré. Juste après le redémarrage de la
+  machine virtuelle : p50 4,0 s ; trois minutes plus tard, 1,6 s. Mesurer sur un nœud
+  reposé, et noter la charge à côté de la mesure.
+
 ## 6. Incidents types
 
 | Symptôme | Où regarder | Action |
@@ -245,6 +274,8 @@ seule, capabilities retirées) : l'API et Qdrant démarrent. Qdrant a besoin de
 | Qualité en baisse après un déploiement | `bascule.py` (dernière bascule), ConfigMap dans Git | `bascule.py --retour`, ou `git revert` de la configuration |
 | Latence élevée | trace : quel span grossit ? | `recherche` : CPU, réplicas ; `contexte` : stratégie, k |
 | Pod jamais prêt | `/pret` : modèles en chargement ? index vide ? Qdrant injoignable ? | ne pas augmenter la liveness : corriger la dépendance |
+| Pod redémarre au démarrage, code 137 sans `OOMKilled` | `describe pod` : sonde de démarrage dépassée | allonger la startupProbe d'après le pire démarrage mesuré |
+| `ImagePullBackOff` sur un cluster sans registry | `crictl images` dans le nœud | charger l'image (`kind load`), le pod repart seul |
 | Un utilisateur voit un document interdit | trace : `rag.passages` servis, `request.id` | couper l'accès, corriger le filtre, test de non-régression (module 8) |
 
 ## À retenir
@@ -256,6 +287,7 @@ seule, capabilities retirées) : l'API et Qdrant démarrent. Qdrant a besoin de
 - Un index change par bascule d'alias : construire à côté, couverture, golden set, puis bascule. Le retour arrière prend 0,14 s.
 - Le golden set ne voit que ce qu'il interroge : vérifier aussi la couverture.
 - Git fait foi pour les manifests. Les secrets n'y sont jamais. Qdrant n'est joignable que par l'API.
+- Les délais (sondes, clients) se règlent sur le pire cas mesuré sur la machine cible : 34 s en local, 152 s sur le cluster.
 
 ## Exercices
 

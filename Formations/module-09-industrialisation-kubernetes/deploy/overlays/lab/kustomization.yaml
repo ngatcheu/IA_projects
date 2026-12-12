@@ -13,6 +13,9 @@ patches:
     patch: |-
       - {op: replace, path: /spec/replicas, value: 1}
       - {op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: IfNotPresent}
+      # Mesuré sur kind (laptop partagé) : échauffement 113 à 152 s au lieu de 34 s, et un
+      # pod tué à 300 s pendant l'import de l'image. 10 min sur ce nœud seulement.
+      - {op: replace, path: /spec/template/spec/containers/0/startupProbe/failureThreshold, value: 120}
   - target: {kind: HorizontalPodAutoscaler, name: rag-api}
     patch: |-
       - {op: replace, path: /spec/minReplicas, value: 1}
