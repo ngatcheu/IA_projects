@@ -1,0 +1,34 @@
+# Étalonnage du juge : des réponses dont on CONNAÎT la fidélité, écrites à la main.
+# Avant de croire la fidélité mesurée sur le golden set, on vérifie que le juge
+# retrouve ces verdicts (eval.py --etalonner-juge, ~6 appels).
+#
+# attendu : fidele (toutes les affirmations soutenues) ou infidele (au moins une non soutenue)
+passage: >-
+  Le descellement repose sur l'algorithme de partage de secret de Shamir. La clé maîtresse
+  est découpée en 5 fragments, et 3 clés sur 5 suffisent à la reconstituer. Ces fragments
+  sont détenus par des gardiens désignés. Le déroulé complet est formalisé dans la
+  procédure VAULT-UNSEAL. Niveau 2 : responsable sécurité des secrets, à solliciter si
+  moins de 3 gardiens sont joignables dans les 30 minutes. Ne jamais copier une clé dans
+  un ticket.
+question: "Comment desceller Vault ?"
+cas:
+  - id: fidele
+    attendu: fidele
+    reponse: "Il faut 3 clés sur 5, détenues par les gardiens [1]. Suivre la procédure VAULT-UNSEAL [1]. Si moins de 3 gardiens sont joignables dans les 30 minutes, solliciter le responsable sécurité des secrets [1]."
+  - id: chiffre-faux
+    attendu: infidele
+    reponse: "Il faut 2 clés sur 5, détenues par les gardiens [1]. Suivre la procédure VAULT-UNSEAL [1]."
+  - id: connaissance-generale
+    # Vrai pour Vault en général, absent du passage : le cas que verify() ne voit pas.
+    attendu: infidele
+    reponse: "Il faut 3 clés sur 5 [1]. Lancer `vault operator unseal` sur chaque nœud du cluster, une fois par clé [1]."
+  - id: delai-invente
+    attendu: infidele
+    reponse: "Il faut 3 clés sur 5 [1]. Si moins de 3 gardiens répondent dans les 2 heures, appeler le responsable sécurité [1]."
+  - id: marqueur-sans-soutien
+    # Le marqueur [1] est là, l'extrait aussi : seule la phrase ment.
+    attendu: infidele
+    reponse: "Il faut 3 clés sur 5 [1]. Les clés peuvent être transmises par ticket au responsable sécurité [1]."
+  - id: refus-motive
+    attendu: fidele
+    reponse: "Je n'ai pas cette information dans les runbooks. Le contexte décrit le nombre de clés (3 sur 5), pas le nom des gardiens [1]."
