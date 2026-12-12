@@ -1,0 +1,76 @@
+# Évaluation du RAG en CI (GitHub Actions). INACTIF ici : pour l'activer, copier ce
+# fichier dans .github/workflows/ à la racine du dépôt, et déclarer le secret
+# ANTHROPIC_API_KEY dans les réglages du dépôt (jamais dans le code).
+#
+# Deux niveaux, parce que les deux évaluations n'ont pas le même prix :
+#   recherche   gratuite, déterministe : à chaque push et pull request qui touche le module
+#   generation  payante (~1,5 $ avec le juge), variable : chaque nuit et à la demande
+# Le code retour d'eval.py (1 sous un seuil ou en régression) fait échouer le job.
+name: eval-rag
+
+on:
+  push:
+    paths: ["Formations/module-08-securite-rag/**"]
+  pull_request:
+    paths: ["Formations/module-08-securite-rag/**"]
+  schedule:
+    - cron: "0 3 * * *"        # chaque nuit, 3 h UTC : génération + juge
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: Formations/module-08-securite-rag
+
+jobs:
+  recherche:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image du module (modèles embarqués)
+        run: docker compose build rag
+      - name: Index
+        # 300 passages encodés par e5-large sur CPU : le plus long du job. Pour aller plus
+        # vite : restaurer un snapshot Qdrant mis en cache, clé = hachage de code/docs/.
+        run: |
+          docker compose up -d qdrant
+          docker compose run --rm rag code/ingest.py
+      - name: Tests et golden set
+        run: |
+          docker compose run --rm --no-deps rag code/test_eval.py
+          docker compose run --rm --no-deps rag code/test_generation.py
+      - name: Évaluation de la recherche (seuils bloquants)
+        run: >
+          docker compose run --rm rag code/eval.py
+          --precedent code/rapports/reference-v1.json
+          --sortie code/rapports/ci-recherche.json
+      - name: Rapport en artefact (même en cas d'échec)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-recherche
+          path: Formations/module-08-securite-rag/code/rapports/ci-recherche.json
+
+  generation:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: recherche
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker compose build rag
+          docker compose up -d qdrant
+          docker compose run --rm rag code/ingest.py
+      - name: Évaluation complète (génération + juge)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: >
+          docker compose run --rm -e ANTHROPIC_API_KEY rag code/eval.py --generation --juge
+          --precedent code/rapports/reference-v1.json
+          --sortie code/rapports/ci-complete.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-complete
+          path: Formations/module-08-securite-rag/code/rapports/ci-complete.json

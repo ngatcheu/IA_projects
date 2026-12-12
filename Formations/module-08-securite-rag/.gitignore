@@ -1,0 +1,2 @@
+code/rapports/*
+!code/rapports/reference*.json
