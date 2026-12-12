@@ -31,8 +31,9 @@ spec:
           command: ["sh", "-c"]
           args:
             - >-
-              python code/ingest.py --sans-alias &&
-              python code/bascule.py "$(python -c 'from commun import collection_name; print(collection_name())')"
+              cd code &&
+              python ingest.py --sans-alias &&
+              python bascule.py "$(python -c 'from commun import collection_name; print(collection_name())')"
           envFrom:
             - configMapRef: {name: rag-config}
           env:
