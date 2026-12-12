@@ -1,0 +1,16 @@
+# Dépendances du module 5 : identiques au module 4 (pydantic vient avec anthropic). fastembed fournit aussi BM25
+# (SparseTextEmbedding) et les rerankers (TextCrossEncoder).
+[project]
+name = "module-05-generation"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.12",               # génération (Claude)
+    "fastembed>=0.9",                # embeddings locaux (ONNX, CPU)
+    "qdrant-client>=1.15,<1.16",     # client de la base vectorielle, même version mineure que le serveur
+    "python-dotenv>=1.0",            # lecture de .env hors Docker
+    "pyyaml>=6.0",                   # en-têtes YAML des runbooks
+]
+
+[tool.uv]
+package = false            # des scripts, pas une bibliothèque
