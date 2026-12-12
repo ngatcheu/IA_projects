@@ -27,8 +27,8 @@ La clé API est partagée : `IA_projects/.env` (ignoré par Git), lu par tous le
 | [03 — Ingestion : parsing, chunking, pipelines](module-03-ingestion-parsing-chunking/) | 1 | Pipeline d'ingestion incrémental | 2 | terminé |
 | [04 — Retrieval avancé](module-04-retrieval-avance/) | 2 | Recherche hybride + reranker | 3 | terminé |
 | [05 — Génération](module-05-generation/) | 2 | Prompt ancré avec citations | 4 | terminé |
-| [06 — Évaluation du RAG](module-06-evaluation-rag/) | 2 | Golden set + rapport de métriques | 4 | en cours |
-| [07 — RAG avancé](module-07-rag-avance/) | 3 | Choix argumenté d'une variante | exercice | à faire |
+| [06 — Évaluation du RAG](module-06-evaluation-rag/) | 2 | Golden set + rapport de métriques | 4 | terminé |
+| [07 — RAG avancé](module-07-rag-avance/) | 3 | Choix argumenté d'une variante | exercice | terminé |
 | [08 — Sécurité du RAG](module-08-securite-rag/) | 3 | Modèle de menaces + contrôles | 5 | à faire |
 | [09 — Industrialisation sur Kubernetes](module-09-industrialisation-kubernetes/) | 3 | Déploiement GitOps | 10 | à faire |
 | [10 — Agents avec LangGraph](module-10-agents-langgraph/) | 4 | Agent à graphe d'états + validation humaine | 6, 7 | à faire |

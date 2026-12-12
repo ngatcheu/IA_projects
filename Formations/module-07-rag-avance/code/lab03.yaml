@@ -1,0 +1,48 @@
+# Golden set du Lab 3 (module 4) : recherche d'incident.
+# Critère de réussite : tableau recall@5 des trois variantes (dense, hybride,
+# hybride + reranker) ; l'hybride bat le dense sur les questions à identifiants.
+#
+# « identifiant seul » : ce que tape l'astreinte en copiant un journal (code, ticket,
+#   hôte, paramètre). Les deux tickets viennent du flux CDC : lancer cdc.py avant.
+# « contexte trompeur » : un code exact, accompagné de mots qui évoquent UN AUTRE
+#   runbook (le batch de nuit, Kafka, les virements…).
+# « langage naturel » : les 10 questions du Lab 1, pour vérifier qu'on ne régresse pas.
+# « paraphrase » : le sens sans les mots du runbook (terrain du dense, pas de BM25).
+#
+# Une première version (codes accompagnés de leur sujet : « HZ-EOD-512 dans les logs,
+# que faire ? ») donnait 14/14 au rang 1 pour TOUTES les variantes : trop facile.
+questions:
+  - {type: identifiant seul, expected: INC0041207, question: "INC0041207"}
+  - {type: identifiant seul, expected: INC0041188, question: "INC0041188"}
+  - {type: identifiant seul, expected: RB-028, question: "HZ-NOTIF-503"}
+  - {type: identifiant seul, expected: RB-034, question: "HZ-API-498"}
+  - {type: identifiant seul, expected: RB-031, question: "HZ-INST-408"}
+  - {type: identifiant seul, expected: RB-005, question: "sepa-dispatch-retry"}
+  - {type: identifiant seul, expected: RB-015, question: "rolvaliduntil"}
+  - {type: identifiant seul, expected: RB-006, question: "hsm-par2"}
+  - {type: identifiant seul, expected: RB-004, question: "kafka-horizon:9092"}
+  - {type: identifiant seul, expected: RB-003, question: "notAfter"}
+  - {type: identifiant seul, expected: RB-020, question: "require-signed-images"}
+  - {type: identifiant seul, expected: RB-038, question: "port 4318"}
+  - {type: contexte trompeur, expected: RB-031, question: "Le batch de nuit renvoie HZ-INST-408"}
+  - {type: contexte trompeur, expected: RB-049, question: "Erreur HZ-SEPA-422 pendant le batch de fin de journée"}
+  - {type: contexte trompeur, expected: RB-007, question: "HZ-AUTH-401 sur les virements"}
+  - {type: contexte trompeur, expected: RB-003, question: "HZ-TLS-021 côté Kafka"}
+  - {type: contexte trompeur, expected: RB-015, question: "HZ-DB-028 sur svc-sepa"}
+  - {type: contexte trompeur, expected: RB-026, question: "HZ-EOD-512 sur les paiements carte"}
+  - {type: langage naturel, expected: RB-001, question: "Que faire quand un pod redémarre en boucle (CrashLoopBackOff) sur k8s-prod-par1 ?"}
+  - {type: langage naturel, expected: RB-005, question: "À partir de combien de virements SEPA en attente doit-on ouvrir un P1 ?"}
+  - {type: langage naturel, expected: RB-006, question: "Le taux de refus des autorisations carte dépasse 8 %, que faire côté HSM ?"}
+  - {type: langage naturel, expected: RB-013, question: "Comment desceller Vault et combien de clés faut-il ?"}
+  - {type: langage naturel, expected: RB-008, question: "Quel est le seuil de lag Kafka sur paiements.out et comment le réduire ?"}
+  - {type: langage naturel, expected: RB-019, question: "Comment faire un retour arrière d'une application déployée en GitOps ?"}
+  - {type: langage naturel, expected: RB-020, question: "Une image est refusée par Kyverno, quelle est la règle et que faire ?"}
+  - {type: langage naturel, expected: RB-033, question: "Le moteur anti-fraude est tombé, quel mode dégradé appliquer ?"}
+  - {type: langage naturel, expected: RB-038, question: "Quel port utiliser pour envoyer les traces OpenTelemetry depuis une appli Python auto-instrumentée ?"}
+  - {type: langage naturel, expected: RB-048, question: "Qui décide de la bascule PRA vers PAR2 et quels sont le RTO et le RPO ?"}
+  - {type: paraphrase, expected: RB-001, question: "Mon pod redémarre sans arrêt"}
+  - {type: paraphrase, expected: RB-013, question: "Le coffre-fort de secrets est verrouillé après un redémarrage"}
+  - {type: paraphrase, expected: RB-020, question: "Le cluster refuse de lancer mon conteneur parce qu'il n'est pas signé"}
+  - {type: paraphrase, expected: RB-006, question: "Les paiements par carte sont rejetés en masse"}
+  - {type: paraphrase, expected: RB-019, question: "Comment revenir à la version d'avant d'une appli ?"}
+  - {type: paraphrase, expected: RB-048, question: "Le datacenter principal est perdu, qui donne le feu vert pour basculer ?"}
