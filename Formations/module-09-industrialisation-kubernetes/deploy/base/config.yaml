@@ -1,0 +1,17 @@
+# Configuration NON secrète, versionnée dans Git : c'est elle qu'on relit après un
+# incident « qualité en baisse après un déploiement ». Les secrets (ANTHROPIC_API_KEY,
+# JETON_SECRET) sont dans le Secret rag-secrets, créé hors de Git (voir README).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-config
+data:
+  QDRANT_URL: http://qdrant:6333
+  SEARCH_MODE: hybride
+  CONTEXTE: voisins
+  MIN_SCORE: "0.78"
+  HF_HUB_OFFLINE: "1"
+  LLM_MODEL: claude-opus-5-5
+  OTEL_SERVICE_NAME: rag-api
+  # Collecteur OpenTelemetry en HTTP (4318), pas gRPC. Vide : traces non exportées.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""

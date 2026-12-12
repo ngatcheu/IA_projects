@@ -1,0 +1,9 @@
+# Pod Security Admission « restricted » : non-root, pas d'escalade, capabilities retirées,
+# profil seccomp. Un pod qui ne respecte pas ces règles est refusé à la création.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rag
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted

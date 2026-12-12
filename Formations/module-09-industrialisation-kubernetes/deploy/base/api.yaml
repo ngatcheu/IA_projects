@@ -1,0 +1,99 @@
+# API RAG : sans état (tout l'état est dans Qdrant), donc réplicable et remplaçable.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-api
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5          # « kubectl rollout undo » garde de quoi revenir en arrière
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}   # jamais moins de pods prêts qu'avant
+  selector:
+    matchLabels: {app.kubernetes.io/name: rag-api}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: rag-api}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false     # l'API n'appelle pas l'API Kubernetes
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: rag
+          args: ["code/api.py"]
+          ports:
+            - {name: http, containerPort: 8000}
+          envFrom:
+            - configMapRef: {name: rag-config}
+          env:
+            - name: JETON_SECRET
+              valueFrom: {secretKeyRef: {name: rag-secrets, key: JETON_SECRET}}
+            - name: ANTHROPIC_API_KEY          # facultatif : sans lui, /question répond 503
+              valueFrom: {secretKeyRef: {name: rag-secrets, key: ANTHROPIC_API_KEY, optional: true}}
+          # Démarrage lent (e5-large : ~20 s) : la startupProbe laisse le temps de charger
+          # sans que la livenessProbe ne tue le pod en boucle.
+          startupProbe:
+            httpGet: {path: /sante, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /sante, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /pret, port: http}
+            periodSeconds: 10
+            failureThreshold: 2
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {memory: 3Gi}            # pas de limite CPU : pas de bridage au chargement
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-api
+spec:
+  selector: {app.kubernetes.io/name: rag-api}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+# Une maintenance de nœud (drain) ne peut pas arrêter tous les pods à la fois.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: rag-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: rag-api}
+---
+# Autoscaling horizontal sur le CPU (l'embedding de la question). Avec un LLM local sur
+# GPU, on mettrait l'échelle sur la profondeur de file, pas sur le CPU.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: rag-api
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: rag-api}
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}

@@ -1,0 +1,63 @@
+# Module 9 : le module 8 + API HTTP (FastAPI), traces OpenTelemetry, bascule bleu-vert.
+#
+#   docker compose up -d qdrant          # démarrer Qdrant (tableau de bord : http://localhost:6333/dashboard)
+#   docker compose build                 # construire l'image du module
+#   docker compose up -d api             # module 9 : l'API sur http://localhost:8000/docs
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    ports:
+      - "6333:6333"               # API REST + tableau de bord
+    volumes:
+      - qdrant-data:/qdrant/storage   # l'index est conservé entre deux lancements
+
+  rag:
+    build:
+      context: .
+      args:
+        UID: ${UID:-1000}
+        VERSION: ${TAG:-1.0.0}
+        EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-large}
+        RERANK_MODEL: ${RERANK_MODEL:-jinaai/jina-reranker-v2-base-multilingual}
+    image: ia-projects/module-09:${TAG:-1.0.0}
+    env_file:
+      - path: ../../.env
+        required: false
+    environment:
+      QDRANT_URL: http://qdrant:6333  # « qdrant » = nom du service, résolu par le réseau Docker
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-large}   # même valeur au build et à l'exécution
+      RERANK_MODEL: ${RERANK_MODEL:-jinaai/jina-reranker-v2-base-multilingual}
+      # Module 5 : filtre grossier (hors sujet évident). Le refus fin revient au modèle.
+      MIN_SCORE: ${MIN_SCORE:-0.78}
+      SEARCH_MODE: ${SEARCH_MODE:-hybride}   # « rerank » : meilleur, mais ~33 s par question sur CPU
+      # Le modèle est embarqué dans l'image : sans cette variable, fastembed interroge le
+      # Hub Hugging Face à chaque chargement (lent, voire bloquant). Mettre 0 pour
+      # télécharger un autre modèle à l'exécution.
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-1}
+      # Module 9 : même secret pour émettre (jeton.py) et vérifier (api.py). Valeur de lab ;
+      # sur Kubernetes, il vient d'un Secret.
+      JETON_SECRET: ${JETON_SECRET:-secret-de-lab-a-ne-pas-utiliser-en-production}
+    depends_on:
+      - qdrant
+    volumes:
+      - ./code:/module/code
+
+  # Module 9 : l'API HTTP (la même image ; seule la commande change).
+  #   docker compose up -d api   puis   http://localhost:8000/docs
+  api:
+    image: ia-projects/module-09:${TAG:-1.0.0}
+    command: ["code/api.py"]
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: ../../.env
+        required: false
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      HF_HUB_OFFLINE: "1"
+      JETON_SECRET: ${JETON_SECRET:-secret-de-lab-a-ne-pas-utiliser-en-production}
+    depends_on:
+      - qdrant
+
+volumes:
+  qdrant-data:

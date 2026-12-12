@@ -1,6 +1,6 @@
 # Module 8 — Sécurité du RAG
 
-Partie A — RAG · jour 3 · 3 h · **statut : en cours**
+Partie A — RAG · jour 3 · 3 h · **statut : terminé**
 
 Cours : [cours.md](cours.md) (et section « Module 8 » du [support de formation](../../fichier_formation.md)).
 

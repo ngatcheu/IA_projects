@@ -29,8 +29,8 @@ La clé API est partagée : `IA_projects/.env` (ignoré par Git), lu par tous le
 | [05 — Génération](module-05-generation/) | 2 | Prompt ancré avec citations | 4 | terminé |
 | [06 — Évaluation du RAG](module-06-evaluation-rag/) | 2 | Golden set + rapport de métriques | 4 | terminé |
 | [07 — RAG avancé](module-07-rag-avance/) | 3 | Choix argumenté d'une variante | exercice | terminé |
-| [08 — Sécurité du RAG](module-08-securite-rag/) | 3 | Modèle de menaces + contrôles | 5 | en cours |
-| [09 — Industrialisation sur Kubernetes](module-09-industrialisation-kubernetes/) | 3 | Déploiement GitOps | 10 | à faire |
+| [08 — Sécurité du RAG](module-08-securite-rag/) | 3 | Modèle de menaces + contrôles | 5 | terminé |
+| [09 — Industrialisation sur Kubernetes](module-09-industrialisation-kubernetes/) | 3 | Déploiement GitOps | 10 | en cours |
 | [10 — Agents avec LangGraph](module-10-agents-langgraph/) | 4 | Agent à graphe d'états + validation humaine | 6, 7 | à faire |
 | [11 — Boucles agentiques](module-11-boucles-agentiques/) | 4 | Boucle bornée et mesurée | 7 | à faire |
 | [12 — Outils, sorties structurées et MCP](module-12-outils-mcp/) | 5 | Outils typés et serveur MCP | 8 | à faire |

@@ -1,0 +1,39 @@
+# GitOps avec Flux : le cluster tire l'état depuis Git et le réapplique en continu.
+# Une modification à la main (kubectl edit) est annulée au prochain cycle : Git fait foi.
+#   flux install                      # une fois par cluster
+#   kubectl apply -f deploy/flux/rag.yaml
+#   flux get kustomizations --watch
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: ia-projects
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: https://github.com/ngatcheu/IA_projects
+  ref:
+    branch: main
+  # Ne télécharger que deploy/ (syntaxe .gitignore : chaque niveau est rouvert puis refermé)
+  ignore: |
+    /*
+    !/Formations/
+    /Formations/*
+    !/Formations/module-09-industrialisation-kubernetes/
+    /Formations/module-09-industrialisation-kubernetes/*
+    !/Formations/module-09-industrialisation-kubernetes/deploy/
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: rag
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./Formations/module-09-industrialisation-kubernetes/deploy/overlays/lab
+  sourceRef:
+    kind: GitRepository
+    name: ia-projects
+  prune: true                    # supprimer du cluster ce qui a été retiré de Git
+  wait: true                     # « prêt » seulement si tous les objets le sont
+  timeout: 10m
+  # Le Secret rag-secrets n'est pas dans Git : Flux ne le gère pas, il ne le supprime pas.

@@ -1,0 +1,79 @@
+# Moindre privilège réseau : tout est interdit, puis chaque flux nécessaire est ouvert.
+# Qdrant n'est joignable que par l'API et les jobs d'ingestion et de bascule : un pod
+# compromis ailleurs dans le cluster ne peut pas lire l'index en contournant le filtre
+# de droits (qui vit dans l'API, module 8).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: refus-par-defaut
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: qdrant-entrant
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: qdrant}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [rag-api, rag-ingestion, rag-bascule]
+      ports:
+        - {protocol: TCP, port: 6333}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vers-qdrant
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [rag-api, rag-ingestion, rag-bascule]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: qdrant}}
+      ports:
+        - {protocol: TCP, port: 6333}
+---
+# L'API reçoit le trafic sur 8000 (passerelle / port-forward), et sort en HTTPS vers
+# l'API du LLM et en 4318 vers le collecteur OpenTelemetry.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: rag-api}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8000}
+  egress:
+    - ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 4318}

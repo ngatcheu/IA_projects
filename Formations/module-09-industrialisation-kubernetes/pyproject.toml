@@ -1,0 +1,21 @@
+# Dépendances du module 9 : celles du module 8 + API HTTP, métriques et traces.
+[project]
+name = "module-09-industrialisation-kubernetes"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.12",               # génération (Claude)
+    "fastembed>=0.9",                # embeddings locaux (ONNX, CPU), BM25 et rerankers
+    "qdrant-client>=1.15,<1.16",     # client de la base vectorielle, même version mineure que le serveur
+    "python-dotenv>=1.0",            # lecture de .env hors Docker
+    "pyyaml>=6.0",                   # en-têtes YAML des runbooks
+    # Module 9
+    "fastapi>=0.115",                # API HTTP du RAG
+    "uvicorn>=0.32",                 # serveur ASGI
+    "prometheus-client>=0.21",       # métriques /metrics (latence, refus, accès refusés)
+    "opentelemetry-sdk>=1.28",       # traces par étape
+    "opentelemetry-exporter-otlp-proto-http>=1.28",  # export OTLP en HTTP (port 4318)
+]
+
+[tool.uv]
+package = false            # des scripts, pas une bibliothèque

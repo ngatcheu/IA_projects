@@ -1,0 +1,52 @@
+# Bascule bleu-vert d'une nouvelle version d'index. Pas dans la kustomization : un Job est
+# une action ponctuelle, pas un état à maintenir. Lancer avec :
+#   kubectl -n rag create -f deploy/jobs/bascule.yaml
+# 1) construit la collection v2 à côté de la v1 (vecteurs denses repris si le contenu est le
+#    même), sans toucher à l'alias ; 2) l'évalue sur le golden set (recherche, gratuit) ;
+# 3) déplace l'alias seulement si les seuils sont tenus. La v1 reste : retour arrière par
+#    « kubectl -n rag exec deploy/rag-api -- python code/bascule.py --retour ».
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: rag-bascule-
+  labels: {app.kubernetes.io/part-of: rag-astreinte}
+spec:
+  backoffLimit: 0                  # une évaluation ratée n'est pas à relancer en boucle
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: rag-bascule}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: bascule
+          image: ia-projects/module-09:1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c"]
+          args:
+            - >-
+              python code/ingest.py --sans-alias &&
+              python code/bascule.py "$(python -c 'from commun import collection_name; print(collection_name())')"
+          envFrom:
+            - configMapRef: {name: rag-config}
+          env:
+            - {name: INDEX_VERSION, value: v2}
+            - {name: RAPPORTS, value: /tmp}
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {memory: 3Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}

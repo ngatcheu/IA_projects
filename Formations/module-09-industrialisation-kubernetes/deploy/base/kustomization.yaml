@@ -1,0 +1,20 @@
+# Module 9 : le RAG d'astreinte sur Kubernetes. Base commune à tous les environnements ;
+# chaque overlay (lab, prod) ne change que ce qui diffère (image, réplicas, ressources).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rag
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: rag-astreinte
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - config.yaml
+  - qdrant.yaml
+  - api.yaml
+  - ingestion.yaml
+  - networkpolicies.yaml
+images:
+  - name: rag
+    newName: ia-projects/module-09
+    newTag: 1.0.0

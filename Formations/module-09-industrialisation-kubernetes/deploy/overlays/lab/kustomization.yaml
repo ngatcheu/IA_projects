@@ -1,0 +1,25 @@
+# Overlay « lab » : cluster local d'une seule machine (kind), image chargée sans registry.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: rag
+    newName: ia-projects/module-09
+    newTag: 1.0.0
+patches:
+  # Un seul réplica : la RAM du laptop (e5-large ~2 Go par pod).
+  - target: {kind: Deployment, name: rag-api}
+    patch: |-
+      - {op: replace, path: /spec/replicas, value: 1}
+      - {op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: IfNotPresent}
+  - target: {kind: HorizontalPodAutoscaler, name: rag-api}
+    patch: |-
+      - {op: replace, path: /spec/minReplicas, value: 1}
+      - {op: replace, path: /spec/maxReplicas, value: 1}
+  - target: {kind: PodDisruptionBudget, name: rag-api}
+    patch: |-
+      - {op: replace, path: /spec/minAvailable, value: 0}
+  - target: {kind: CronJob, name: rag-ingestion}
+    patch: |-
+      - {op: add, path: /spec/jobTemplate/spec/template/spec/containers/0/imagePullPolicy, value: IfNotPresent}
